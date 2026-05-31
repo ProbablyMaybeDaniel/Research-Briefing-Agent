@@ -7,8 +7,23 @@ import urllib.request
 OLLAMA_URL = "http://localhost:11434/api/generate"
 MODEL_NAME = "gemma3:4b"
 MAX_JSON_RETRIES = 3
-JSON_TEMPLATE = {
+PLAN_TEMPLATE = {
     "research_question": "<repeat the user's research question exactly>",
+    "sub_questions": [
+        "<focused sub-question 1>",
+        "<focused sub-question 2>",
+        "<focused sub-question 3>",
+    ],
+}
+BRIEFING_TEMPLATE = {
+    "research_question": "<repeat the user's research question exactly>",
+    "plan": {
+        "sub_questions": [
+            "<focused sub-question 1>",
+            "<focused sub-question 2>",
+            "<focused sub-question 3>",
+        ]
+    },
     "briefing": {
         "summary": "<2-4 sentence synthesis>",
         "key_points": [
@@ -24,8 +39,49 @@ JSON_TEMPLATE = {
 }
 
 
-def build_prompt(
+def build_planning_prompt(
     research_question: str,
+    retry_feedback: str | None = None,
+    previous_response: str | None = None,
+) -> str:
+    prompt_lines = [
+        "You are a research planning assistant.",
+        "Return exactly one valid JSON object and nothing else.",
+        "Do not include markdown, code fences, commentary, bullet lists, or prose outside the JSON object.",
+        "Use double quotes for every JSON key and string value.",
+        "Follow this JSON template exactly and keep the same top-level keys:",
+        json.dumps(PLAN_TEMPLATE, indent=2),
+        f'Research question: "{research_question}"',
+        "Requirements:",
+        "1. Set research_question to the user's question exactly.",
+        "2. sub_questions must contain 3 to 4 focused research questions.",
+        "3. Each sub-question should explore a distinct angle of the topic.",
+        "4. Output valid JSON only.",
+    ]
+
+    if retry_feedback:
+        prompt_lines.extend(
+            [
+                "Previous response was invalid.",
+                f"Validation error: {retry_feedback}",
+            ]
+        )
+
+    if previous_response:
+        prompt_lines.extend(
+            [
+                "Previous invalid response:",
+                previous_response,
+                "Fix the JSON and return only the corrected JSON object.",
+            ]
+        )
+
+    return "\n\n".join(prompt_lines)
+
+
+def build_briefing_prompt(
+    research_question: str,
+    sub_questions: list[str],
     retry_feedback: str | None = None,
     previous_response: str | None = None,
 ) -> str:
@@ -35,14 +91,17 @@ def build_prompt(
         "Do not include markdown, code fences, commentary, bullet lists, or prose outside the JSON object.",
         "Use double quotes for every JSON key and string value.",
         "Follow this JSON template exactly and keep the same top-level keys:",
-        json.dumps(JSON_TEMPLATE, indent=2),
+        json.dumps(BRIEFING_TEMPLATE, indent=2),
         f'Research question: "{research_question}"',
+        "Use these planned sub-questions as the basis for the briefing:",
+        json.dumps(sub_questions, indent=2),
         "Requirements:",
         "1. Set research_question to the user's question exactly.",
-        "2. summary must be a concise 2-4 sentence synthesis.",
-        "3. key_points must contain 3-5 short strings.",
-        "4. open_questions must contain 2-3 short strings.",
-        "5. Output valid JSON only.",
+        "2. Copy the sub_questions into plan.sub_questions exactly as provided.",
+        "3. summary must be a concise 2-4 sentence synthesis across the full plan.",
+        "4. key_points must contain 3-5 short strings.",
+        "5. open_questions must contain 2-3 short strings.",
+        "6. Output valid JSON only.",
     ]
 
     if retry_feedback:
@@ -83,15 +142,41 @@ def extract_json_text(response_text: str) -> str:
     return candidate[start : end + 1]
 
 
-def validate_briefing(payload: object, research_question: str) -> dict:
-    if not isinstance(payload, dict):
-        raise ValueError("top-level JSON value must be an object")
+def validate_string_list(value: object, field_name: str, min_items: int, max_items: int) -> list[str]:
+    if not isinstance(value, list) or not min_items <= len(value) <= max_items:
+        raise ValueError(f"{field_name} must contain {min_items} to {max_items} items")
+    if not all(isinstance(item, str) and item.strip() for item in value):
+        raise ValueError(f"{field_name} items must be non-empty strings")
+    return value
 
+
+def validate_question_field(payload: dict, research_question: str) -> None:
     question = payload.get("research_question")
     if not isinstance(question, str) or not question.strip():
         raise ValueError("research_question must be a non-empty string")
     if question != research_question:
         raise ValueError("research_question must exactly match the user's question")
+
+
+def validate_plan(payload: object, research_question: str) -> dict:
+    if not isinstance(payload, dict):
+        raise ValueError("top-level JSON value must be an object")
+
+    validate_question_field(payload, research_question)
+    validate_string_list(payload.get("sub_questions"), "sub_questions", 3, 4)
+    return payload
+
+
+def validate_briefing(payload: object, research_question: str) -> dict:
+    if not isinstance(payload, dict):
+        raise ValueError("top-level JSON value must be an object")
+
+    validate_question_field(payload, research_question)
+
+    plan = payload.get("plan")
+    if not isinstance(plan, dict):
+        raise ValueError("plan must be an object")
+    validate_string_list(plan.get("sub_questions"), "plan.sub_questions", 3, 4)
 
     briefing = payload.get("briefing")
     if not isinstance(briefing, dict):
@@ -101,39 +186,43 @@ def validate_briefing(payload: object, research_question: str) -> dict:
     if not isinstance(summary, str) or not summary.strip():
         raise ValueError("briefing.summary must be a non-empty string")
 
-    key_points = briefing.get("key_points")
-    if not isinstance(key_points, list) or not 3 <= len(key_points) <= 5:
-        raise ValueError("briefing.key_points must contain 3 to 5 items")
-    if not all(isinstance(item, str) and item.strip() for item in key_points):
-        raise ValueError("briefing.key_points items must be non-empty strings")
-
-    open_questions = briefing.get("open_questions")
-    if not isinstance(open_questions, list) or not 2 <= len(open_questions) <= 3:
-        raise ValueError("briefing.open_questions must contain 2 to 3 items")
-    if not all(isinstance(item, str) and item.strip() for item in open_questions):
-        raise ValueError("briefing.open_questions items must be non-empty strings")
+    validate_string_list(briefing.get("key_points"), "briefing.key_points", 3, 5)
+    validate_string_list(briefing.get("open_questions"), "briefing.open_questions", 2, 3)
 
     return payload
 
 
-def parse_briefing_response(response_text: str, research_question: str) -> dict:
+def validate_briefing_with_plan(
+    payload: object, research_question: str, sub_questions: list[str]
+) -> dict:
+    validated_payload = validate_briefing(payload, research_question)
+    plan_sub_questions = validated_payload["plan"]["sub_questions"]
+    if plan_sub_questions != sub_questions:
+        raise ValueError("plan.sub_questions must exactly match the generated plan")
+
+    return validated_payload
+
+
+def parse_model_json(
+    response_text: str, research_question: str, validator
+) -> dict:
     json_text = extract_json_text(response_text)
     try:
         payload = json.loads(json_text)
     except json.JSONDecodeError as exc:
         raise ValueError(f"invalid JSON: {exc.msg}") from exc
 
-    return validate_briefing(payload, research_question)
+    return validator(payload, research_question)
 
 
-def generate_briefing(research_question: str) -> dict:
+def call_model_with_retries(prompt_builder, research_question: str, validator) -> dict:
     retry_feedback = None
     previous_response = None
 
     for _ in range(MAX_JSON_RETRIES):
         payload = {
             "model": MODEL_NAME,
-            "prompt": build_prompt(research_question, retry_feedback, previous_response),
+            "prompt": prompt_builder(research_question, retry_feedback, previous_response),
             "stream": False,
         }
         request = urllib.request.Request(
@@ -155,14 +244,32 @@ def generate_briefing(research_question: str) -> dict:
         raw_response = body.get("response", "")
 
         try:
-            return parse_briefing_response(raw_response, research_question)
+            return parse_model_json(raw_response, research_question, validator)
         except ValueError as exc:
             retry_feedback = str(exc)
             previous_response = raw_response
 
     raise RuntimeError(
-        "Model did not return valid briefing JSON after "
+        "Model did not return valid JSON after "
         f"{MAX_JSON_RETRIES} attempts. Last validation error: {retry_feedback}"
+    )
+
+
+def generate_plan(research_question: str) -> dict:
+    return call_model_with_retries(build_planning_prompt, research_question, validate_plan)
+
+
+def generate_briefing(research_question: str) -> dict:
+    plan = generate_plan(research_question)
+    sub_questions = plan["sub_questions"]
+    return call_model_with_retries(
+        lambda question, retry_feedback, previous_response: build_briefing_prompt(
+            question, sub_questions, retry_feedback, previous_response
+        ),
+        research_question,
+        lambda payload, question: validate_briefing_with_plan(
+            payload, question, sub_questions
+        ),
     )
 
 

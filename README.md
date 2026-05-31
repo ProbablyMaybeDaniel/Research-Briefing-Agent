@@ -41,13 +41,25 @@ Or with the Python launcher on Windows:
 py .\main.py "What are the risks and benefits of AI tutors in higher education?"
 ```
 
-The script now sends a strict JSON prompt template to Ollama, validates the response, and retries automatically if the model returns malformed output.
+The script now makes two LLM calls in sequence:
+
+- first it decomposes the research question into 3-4 focused sub-questions
+- then it generates the briefing JSON using that plan
+
+Both steps use strict JSON prompt templates, validate the response, and retry automatically if the model returns malformed output.
 
 Expected output shape:
 
 ```json
 {
 	"research_question": "What are the risks and benefits of AI tutors in higher education?",
+	"plan": {
+		"sub_questions": [
+			"...",
+			"...",
+			"..."
+		]
+	},
 	"briefing": {
 		"summary": "...",
 		"key_points": [
