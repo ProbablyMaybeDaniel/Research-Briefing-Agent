@@ -1,6 +1,9 @@
 # Research-Briefing-Agent
 Give it a topic, it autonomously searches, reads, and synthesizes a structured briefing with sources (like a personal analyst)
 
+## Video Demo
+https://youtu.be/G6N1-lv1K6s
+
 ## Run locally with Ollama
 
 This project currently contains a basic Ollama connection test in `main.py`.
