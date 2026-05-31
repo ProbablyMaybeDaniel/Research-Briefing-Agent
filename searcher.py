@@ -6,6 +6,7 @@ from llm_client import post_json
 TAVILY_SEARCH_URL = "https://api.tavily.com/search"
 TAVILY_API_KEY_ENV_VAR = "TAVILY_API_KEY"
 TAVILY_MAX_RESULTS = 3
+TAVILY_HTTP_RETRIES = 3
 
 
 def get_tavily_api_key() -> str:
@@ -148,11 +149,29 @@ def search_sub_question(sub_question: str, tavily_api_key: str) -> dict:
         headers={"Authorization": f"Bearer {tavily_api_key}"},
         timeout=60,
         service_name="Tavily",
+        max_retries=TAVILY_HTTP_RETRIES,
     )
     return normalize_tavily_search_response(sub_question, response_body)
 
 
+def build_tavily_fallback_result(sub_question: str, error_message: str) -> dict:
+    return {
+        "sub_question": sub_question,
+        "query": sub_question,
+        "answer": (
+            "Tavily search failed for this sub-question. "
+            f"Proceeding with limited evidence. Error: {error_message}"
+        ),
+        "results": [],
+    }
+
+
 def search_sub_questions(sub_questions: list[str]) -> list[dict]:
     tavily_api_key = get_tavily_api_key()
-    search_results = [search_sub_question(sub_question, tavily_api_key) for sub_question in sub_questions]
+    search_results = []
+    for sub_question in sub_questions:
+        try:
+            search_results.append(search_sub_question(sub_question, tavily_api_key))
+        except RuntimeError as exc:
+            search_results.append(build_tavily_fallback_result(sub_question, str(exc)))
     return validate_search_results(search_results, sub_questions)

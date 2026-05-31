@@ -14,6 +14,8 @@ The codebase is now split into focused modules:
 - `critic.py` scores confidence and identifies gaps
 - `memory.py` loads `.env` and persists `sessions.json`
 
+For demo-ready terminal output, the CLI now uses the `rich` library by default. Use `--json` if you want raw machine-readable output.
+
 ### Prerequisites
 
 - Python 3 installed
@@ -65,6 +67,13 @@ py .\main.py "What are the risks and benefits of AI tutors in higher education?"
 
 The CLI uses `argparse`, so `python main.py "your question here"` remains the standard interface.
 
+Example:
+
+```powershell
+py .\main.py "What are the risks and benefits of AI pedagogical tools in CS1 computing education courses?"
+py .\main.py --json "What are the risks and benefits of AI pedagogical tools in CS1 computing education courses?"
+```
+
 The script now performs five stages in sequence:
 
 - first it decomposes the research question into 3-4 focused sub-questions
@@ -75,7 +84,7 @@ The script now performs five stages in sequence:
 
 Each successful run is also saved to `sessions.json` with a timestamp, the original question, and the full JSON output. When the same question is asked again, the script reuses the saved session instead of repeating the planning, search, and synthesis steps.
 
-Both LLM steps use strict JSON prompt templates, validate the response, and retry automatically if the model returns malformed output.
+All external API calls now use retry-aware error handling. Tavily failures degrade gracefully into limited-evidence placeholders so the pipeline can still produce a report.
 
 The final critic step adds a trustworthiness review with a `confidence` score from 1 to 10, plus lists of `gaps` and `unverified_claims`.
 

@@ -6,6 +6,11 @@ import urllib.request
 OLLAMA_URL = "http://localhost:11434/api/generate"
 MODEL_NAME = "gemma3:4b"
 MAX_JSON_RETRIES = 3
+MAX_HTTP_RETRIES = 3
+
+
+def is_retryable_http_error(exc: urllib.error.HTTPError) -> bool:
+    return exc.code == 429 or 500 <= exc.code < 600
 
 
 def post_json(
@@ -15,26 +20,39 @@ def post_json(
     headers: dict[str, str] | None = None,
     timeout: int = 120,
     service_name: str,
+    max_retries: int = MAX_HTTP_RETRIES,
 ) -> dict:
     request_headers = {"Content-Type": "application/json"}
     if headers:
         request_headers.update(headers)
 
-    request = urllib.request.Request(
-        url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers=request_headers,
-        method="POST",
-    )
+    last_error: str | None = None
+    body = ""
 
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            body = response.read().decode("utf-8")
-    except urllib.error.HTTPError as exc:
-        detail = exc.read().decode("utf-8", errors="replace")
-        raise RuntimeError(f"{service_name} returned HTTP {exc.code}: {detail}") from exc
-    except urllib.error.URLError as exc:
-        raise RuntimeError(f"Failed to reach {service_name}: {exc}") from exc
+    for attempt in range(1, max_retries + 1):
+        request = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers=request_headers,
+            method="POST",
+        )
+
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                body = response.read().decode("utf-8")
+            break
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")
+            last_error = f"{service_name} returned HTTP {exc.code}: {detail}"
+            if attempt == max_retries or not is_retryable_http_error(exc):
+                raise RuntimeError(last_error) from exc
+        except urllib.error.URLError as exc:
+            last_error = f"Failed to reach {service_name}: {exc}"
+            if attempt == max_retries:
+                raise RuntimeError(last_error) from exc
+
+    if not body:
+        raise RuntimeError(last_error or f"{service_name} did not return a response body")
 
     try:
         parsed_body = json.loads(body)
@@ -106,6 +124,7 @@ def call_model_with_retries(prompt_builder, research_question: str, validator) -
             request_payload,
             timeout=120,
             service_name=f"Ollama at {OLLAMA_URL}",
+            max_retries=MAX_HTTP_RETRIES,
         )
 
         raw_response = body.get("response", "")
