@@ -54,14 +54,19 @@ Or with the Python launcher on Windows:
 py .\main.py "What are the risks and benefits of AI tutors in higher education?"
 ```
 
-The script now performs four stages in sequence:
+The script now performs five stages in sequence:
 
 - first it decomposes the research question into 3-4 focused sub-questions
 - then it searches each sub-question with Tavily and stores the retrieved results
 - then it synthesizes a structured briefing report from those retrieved results
+- then it runs a critic step that scores confidence and highlights evidence gaps
 - then it returns the full pipeline output as JSON
 
+Each successful run is also saved to `sessions.json` with a timestamp, the original question, and the full JSON output. When the same question is asked again, the script reuses the saved session instead of repeating the planning, search, and synthesis steps.
+
 Both LLM steps use strict JSON prompt templates, validate the response, and retry automatically if the model returns malformed output.
+
+The final critic step adds a trustworthiness review with a `confidence` score from 1 to 10, plus lists of `gaps` and `unverified_claims`.
 
 Expected output shape:
 
@@ -108,6 +113,15 @@ Expected output shape:
 		],
 		"open_questions": [
 			"...",
+			"..."
+		]
+	},
+	"critic": {
+		"confidence": 7,
+		"gaps": [
+			"..."
+		],
+		"unverified_claims": [
 			"..."
 		]
 	}
