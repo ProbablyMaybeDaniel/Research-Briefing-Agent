@@ -54,11 +54,12 @@ Or with the Python launcher on Windows:
 py .\main.py "What are the risks and benefits of AI tutors in higher education?"
 ```
 
-The script now performs three stages in sequence:
+The script now performs four stages in sequence:
 
 - first it decomposes the research question into 3-4 focused sub-questions
 - then it searches each sub-question with Tavily and stores the retrieved results
-- then it generates the briefing JSON using that plan plus the retrieved evidence
+- then it synthesizes a structured briefing report from those retrieved results
+- then it returns the full pipeline output as JSON
 
 Both LLM steps use strict JSON prompt templates, validate the response, and retry automatically if the model returns malformed output.
 
@@ -92,7 +93,14 @@ Expected output shape:
 		]
 	},
 	"briefing": {
+		"title": "...",
 		"summary": "...",
+		"sections": [
+			{
+				"sub_question": "...",
+				"insight": "..."
+			}
+		],
 		"key_points": [
 			"...",
 			"...",
