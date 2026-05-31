@@ -10,6 +10,19 @@ This project currently contains a basic Ollama connection test in `main.py`.
 - Python 3 installed
 - Ollama installed
 - The `gemma3:4b` model pulled locally
+- A Tavily API key in `.env` or exported as `TAVILY_API_KEY`
+
+Create or edit `.env` in the project root:
+
+```dotenv
+TAVILY_API_KEY=tvly-your-key
+```
+
+Or set it in PowerShell:
+
+```powershell
+$env:TAVILY_API_KEY = "tvly-your-key"
+```
 
 ### Start Ollama
 
@@ -41,12 +54,13 @@ Or with the Python launcher on Windows:
 py .\main.py "What are the risks and benefits of AI tutors in higher education?"
 ```
 
-The script now makes two LLM calls in sequence:
+The script now performs three stages in sequence:
 
 - first it decomposes the research question into 3-4 focused sub-questions
-- then it generates the briefing JSON using that plan
+- then it searches each sub-question with Tavily and stores the retrieved results
+- then it generates the briefing JSON using that plan plus the retrieved evidence
 
-Both steps use strict JSON prompt templates, validate the response, and retry automatically if the model returns malformed output.
+Both LLM steps use strict JSON prompt templates, validate the response, and retry automatically if the model returns malformed output.
 
 Expected output shape:
 
@@ -58,6 +72,23 @@ Expected output shape:
 			"...",
 			"...",
 			"..."
+		]
+	},
+	"research": {
+		"search_results": [
+			{
+				"sub_question": "...",
+				"query": "...",
+				"answer": "...",
+				"results": [
+					{
+						"title": "...",
+						"url": "https://...",
+						"content": "...",
+						"score": 0.0
+					}
+				]
+			}
 		]
 	},
 	"briefing": {
