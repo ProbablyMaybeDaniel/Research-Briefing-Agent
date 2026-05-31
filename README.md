@@ -5,6 +5,15 @@ Give it a topic, it autonomously searches, reads, and synthesizes a structured b
 
 This project currently contains a basic Ollama connection test in `main.py`.
 
+The codebase is now split into focused modules:
+
+- `main.py` handles CLI parsing and pipeline orchestration
+- `planner.py` generates sub-questions
+- `searcher.py` runs Tavily retrieval
+- `synthesizer.py` turns retrieved evidence into a briefing report
+- `critic.py` scores confidence and identifies gaps
+- `memory.py` loads `.env` and persists `sessions.json`
+
 ### Prerequisites
 
 - Python 3 installed
@@ -53,6 +62,8 @@ Or with the Python launcher on Windows:
 ```powershell
 py .\main.py "What are the risks and benefits of AI tutors in higher education?"
 ```
+
+The CLI uses `argparse`, so `python main.py "your question here"` remains the standard interface.
 
 The script now performs five stages in sequence:
 
