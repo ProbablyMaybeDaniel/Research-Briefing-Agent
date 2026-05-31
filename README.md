@@ -41,4 +41,24 @@ Or with the Python launcher on Windows:
 py .\main.py "What are the risks and benefits of AI tutors in higher education?"
 ```
 
-The script sends your question to the local Ollama API and prints the raw model response.
+The script now sends a strict JSON prompt template to Ollama, validates the response, and retries automatically if the model returns malformed output.
+
+Expected output shape:
+
+```json
+{
+	"research_question": "What are the risks and benefits of AI tutors in higher education?",
+	"briefing": {
+		"summary": "...",
+		"key_points": [
+			"...",
+			"...",
+			"..."
+		],
+		"open_questions": [
+			"...",
+			"..."
+		]
+	}
+}
+```
